@@ -13,6 +13,7 @@ export interface FlushHandlers {
 export interface FlushResult {
   succeeded: number;
   failed: number;
+  failedIds: string[];
   networkError: boolean;
   lastError: string | null;
 }
@@ -32,6 +33,7 @@ export async function flushOutbox({
   const operations = await getOperations();
   let succeeded = 0;
   let failed = 0;
+  const failedIds: string[] = [];
   let networkError = false;
   let lastError: string | null = null;
   const timestamp = now();
@@ -65,9 +67,10 @@ export async function flushOutbox({
       }
 
       await markFailed(operation.id, message);
+      failedIds.push(operation.id);
       failed += 1;
     }
   }
 
-  return { succeeded, failed, networkError, lastError };
+  return { succeeded, failed, failedIds, networkError, lastError };
 }

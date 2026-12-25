@@ -69,6 +69,7 @@ describe('flushOutbox', () => {
     expect(removed).toEqual(['second']);
     expect(markFailed).toHaveBeenCalledWith('first', 'Geçersiz durum geçişi.');
     expect(result.failed).toBe(1);
+    expect(result.failedIds).toEqual(['first']);
     expect(result.succeeded).toBe(1);
     expect(result.networkError).toBe(false);
   });
@@ -92,6 +93,7 @@ describe('flushOutbox', () => {
     expect(result).toEqual({
       succeeded: 0,
       failed: 0,
+      failedIds: [],
       networkError: false,
       lastError: null,
     });
