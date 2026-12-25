@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api } from '@/src/api/client';
+import { destroySession, isOdooSessionToken, verifySession } from '@/src/api/odoo';
 import type { Capability, LoginInput, Session, Tenant, User } from '@/src/api/types';
 import { clearOfflineData } from '@/src/offline/cleanup';
 import { getOfflineScope, setOfflineScope } from '@/src/offline/scope';
@@ -64,7 +65,16 @@ export const useAuthStore = create<AuthState>((set, get) => {
           user: session.user.id,
         };
 
-        if (expired) {
+        // An Odoo session lives in the server-side cookie, not in the stored
+        // token, so it is valid only while the server still knows it. An
+        // inconclusive check (offline startup) keeps the session so queued
+        // work is not wiped.
+        const live =
+          isOdooSessionToken(session.token) && session.tenant.serverUrl
+            ? (await verifySession(session.tenant.serverUrl)) !== 'invalid'
+            : !expired;
+
+        if (!live) {
           await clearOfflineData(scope);
           await clearSession();
           setOfflineScope(null);
@@ -96,8 +106,15 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
   logout: async () => {
     const scope = getOfflineScope();
+    const { token, tenant } = get();
     try {
-      await api.logout();
+      if (isOdooSessionToken(token)) {
+        // The mock logout is a no-op; a real Odoo session must be destroyed
+        // server-side or the cookie stays valid after the user logged out.
+        if (tenant?.serverUrl) await destroySession(tenant.serverUrl);
+      } else {
+        await api.logout();
+      }
     } finally {
       try {
         if (scope) await clearOfflineData(scope);

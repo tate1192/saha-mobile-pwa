@@ -110,6 +110,11 @@ Alternatif: QR/tenant kodu ile URL ve DB otomatik çözülebilir.
 App Odoo grup adlarını bilmez; yalnızca bu listeye göre sekme/aksiyon gösterir.
 Sunucu her istekte yetkiyi yeniden doğrular.
 
+Gerçek Odoo girişi (`src/api/odoo.ts`) yetki iddia etmez: `capabilities` boştur.
+Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açılışta
+`/web/session/get_session_info` ile doğrulanır, çıkışta `/web/session/destroy`
+çağrılır.
+
 ## 6. Form motoru
 
 - Sunucu, form tipine göre bir **şema** döndürür.
@@ -128,7 +133,7 @@ Sunucu her istekte yetkiyi yeniden doğrular.
 - Fotoğraf: `expo-image-picker` (native kamera, web dosya seçici) + `expo-image-manipulator`; genişlik 1280→720 arası kademeli küçültme, JPEG base64 hedefi ~510 KB altı. Byte'lar `saha.<tenant>.<user>.blob.<photoId>` anahtarında; outbox ve form detayı yalnızca `photoId`/metadata taşır, liste cache'lerinde foto alanı yoktur. Kapalı formun blob'ları serbest bırakılır; açılışta referanssız blob süpürgesi çalışır. Toplam blob bütçesi web'de 4M, native'de 200M karakterdir (logout/Temizle de siler).
 - Konum: `expo-location` foreground izni; `GeoPoint` (`lat`, `lng`, `accuracy`, `captured_at`, `source`) iş kaydına yazılır. Taze fix için 30 dk güvenlik tavanı ve **Vazgeç** var; yalnızca 30 dk'dan yeni son bilinen konum yedek olarak kullanılır ve `source: last_known` ile işaretlenir.
 - TanStack Query `networkMode: 'always'`; çevrimdışı mutation'lar pause edilmez, offline API'ye düşer.
-- `SyncProvider` kuyruğun tamamını işler. Ağ hataları exponential backoff (`nextAttemptAt`) ile bekletilir; 4xx/iş kuralı hataları ayrı “başarısız” listesine alınır ve kuyruğu kilitlemez. Sunucu yazımı başarılıysa cache yazımı best-effort'tur; kota hatası operasyonu `failed` yapmaz.
+- `SyncProvider` kuyruğun tamamını işler. Ağ hataları exponential backoff (`nextAttemptAt`) ile bekletilir; 4xx/iş kuralı hataları ayrı “başarısız” listesine alınır ve kuyruğu kilitlemez. Sunucu yazımı başarılıysa cache yazımı best-effort'tur; kota hatası operasyonu `failed` yapmaz. Sunucunun reddettiği operasyonun iyimser cache etkisi geri alınır: kayıt sunucudan yeniden okunur, bekleyen operasyonlar üstüne yeniden uygulanır (`src/offline/reconcile.ts`).
 - `OfflineBanner`: bekleyen/başarısız sayısı, `Senkronize et`, `Tekrar dene`, `Temizle`.
 - Her mutasyonda `client_uuid` / `Idempotency-Key` (gerçek API için).
 - `expected_write_date` ile çakışma; `409` + sunucu kaydı.

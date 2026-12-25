@@ -7,6 +7,7 @@ import { Badge } from '@/src/components/Badge';
 import { Button } from '@/src/components/Button';
 import { Card } from '@/src/components/Card';
 import { Screen } from '@/src/components/Screen';
+import { isOdooSessionToken } from '@/src/api/odoo';
 import { useAuthStore } from '@/src/auth/store';
 import { AppColors, darkColors, lightColors, radius, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme/ThemeProvider';
@@ -23,8 +24,8 @@ export default function ProfileScreen() {
   const token = useAuthStore((state) => state.token);
   const queryClient = useQueryClient();
 
-  /** Real Odoo sessions carry an `odoo-...` token; mock logins stay demo. */
-  const isOdooSession = token?.startsWith('odoo-') ?? false;
+  /** Real Odoo sessions carry an `odoo-` marker; mock logins stay demo. */
+  const isOdooSession = isOdooSessionToken(token);
 
   const version = Constants.expoConfig?.version ?? '1.0.0';
   const initials = (user?.name ?? 'S')
@@ -105,13 +106,19 @@ export default function ProfileScreen() {
 
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Yetenekler</Text>
-          <View style={styles.chipWrap}>
-            {capabilities.map((capability) => (
-              <View key={capability} style={styles.capability}>
-                <Text style={styles.capabilityText}>{capability}</Text>
-              </View>
-            ))}
-          </View>
+          {capabilities.length === 0 ? (
+            <Text style={styles.capabilityNote}>
+              Henüz yetki yok: yetenekler mobil API (bootstrap) bağlanınca gelir.
+            </Text>
+          ) : (
+            <View style={styles.chipWrap}>
+              {capabilities.map((capability) => (
+                <View key={capability} style={styles.capability}>
+                  <Text style={styles.capabilityText}>{capability}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </Card>
 
         <Card style={styles.section}>
@@ -301,6 +308,11 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: colors.primaryDark,
+  },
+  capabilityNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.muted,
   },
   modeRow: {
     flexDirection: 'row',
