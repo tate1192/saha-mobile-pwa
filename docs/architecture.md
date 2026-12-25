@@ -69,6 +69,24 @@ gider.
 
 Alternatif: QR/tenant kodu ile URL ve DB otomatik çözülebilir.
 
+### Müşteri domaininden (aynı origin) kurulum
+
+Her müşterinin Odoo'su kendi domaininde olduğu için PWA, merkezi origin ve
+`/api/odoo/` proxy'si yerine müşterinin domaininin alt yolundan (`/saha/`)
+servis edilebilir (`docs/deploy-customer.md`):
+
+- Build: `EXPO_PUBLIC_SAME_ORIGIN=true`, `BASE_PATH=/saha` (`app.config.js`
+  `experiments.baseUrl`'e `EXPO_BASE_URL`'i geçirir).
+- `apiBase()` boş döner; tüm Odoo çağrıları sayfanın kendi origin'ine göreli
+  gider (`/web/...`). CORS, proxy ve allowlist yoktur.
+- Giriş tek adım (e-posta + şifre): `/web/session/authenticate` DB adı
+  istediği ve `list_db` üretimde genelde kapalı olduğu için oturum
+  `/web/login` formuyla açılır (CSRF token GET `/web/login` HTML'inden okunur;
+  Odoo `dbfilter` ile host'un veritabanını kendisi çözer). Ardından
+  `/web/session/get_session_info` `uid`, `db`, `name`, `username`'i verir ve
+  oturum `verifySession`/`destroySession` ile aynı origin'de yönetilir.
+- Adres ve veritabanı adımı gösterilmez; tenant kodu session_info'daki `db`'dir.
+
 ### Çok tenant davranışı
 
 - Token tenant veritabanına bağlı.

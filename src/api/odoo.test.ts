@@ -1,6 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiBase, authenticate, destroySession, isOdooSessionToken, listDatabases, verifySession } from './odoo';
+import {
+  apiBase,
+  authenticate,
+  authenticateSameOrigin,
+  destroySession,
+  isOdooSessionToken,
+  listDatabases,
+  verifySession,
+} from './odoo';
 
 const fetchMock = vi.fn();
 
@@ -202,5 +210,110 @@ describe('destroySession', () => {
   it('never throws when the destroy call fails', async () => {
     fetchMock.mockRejectedValue(new Error('dns'));
     await expect(destroySession('truncservis.com')).resolves.toBeUndefined();
+  });
+});
+
+describe('authenticateSameOrigin', () => {
+  // The module reads EXPO_PUBLIC_SAME_ORIGIN at import time, so load a fresh
+  // copy with the flag on — that is what the customer-domain build ships with.
+  let sameOrigin: typeof import('./odoo');
+  beforeAll(async () => {
+    vi.stubEnv('EXPO_PUBLIC_SAME_ORIGIN', 'true');
+    vi.resetModules();
+    sameOrigin = await import('./odoo');
+    vi.unstubAllEnvs();
+  });
+
+  const loginHtml = (extra = '') => `
+    <form action="/web/login" method="post">
+      <input type="hidden" name="csrf_token" value="tok-123"/>
+      ${extra}
+      <input name="login"/><input name="password"/>
+    </form>`;
+
+  it('logs in through /web/login and builds the session from session_info', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => loginHtml() })
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '<html>ok</html>' })
+      .mockResolvedValueOnce(
+        jsonResponse({
+          result: {
+            uid: 7,
+            db: 'uzman_v19',
+            name: 'Ali Veli',
+            username: 'ali@uzmantem.com',
+          },
+        }),
+      );
+
+    const session = await sameOrigin.authenticateSameOrigin({
+      email: 'ali@uzmantem.com',
+      password: 'gizli',
+    });
+
+    expect(session.user).toEqual({ id: 7, name: 'Ali Veli', email: 'ali@uzmantem.com' });
+    expect(session.tenant.database).toBe('uzman_v19');
+    expect(isOdooSessionToken(session.token)).toBe(true);
+    expect(session.capabilities).toEqual([]);
+
+    const [loginUrl] = fetchMock.mock.calls[0];
+    expect(loginUrl).toBe('/web/login');
+    const [postUrl, postInit] = fetchMock.mock.calls[1];
+    expect(postUrl).toBe('/web/login');
+    const posted = new URLSearchParams(postInit.body as string);
+    expect(posted.get('csrf_token')).toBe('tok-123');
+    expect(posted.get('login')).toBe('ali@uzmantem.com');
+    expect(posted.get('password')).toBe('gizli');
+    expect(posted.get('db')).toBeNull();
+    const [infoUrl] = fetchMock.mock.calls[2];
+    expect(infoUrl).toBe('/web/session/get_session_info');
+  });
+
+  it('sends the rendered db field when the login form exposes one', async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => loginHtml('<input name="db" value="zero_v19" readonly/>'),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => '<html>ok</html>' })
+      .mockResolvedValueOnce(jsonResponse({ result: { uid: 3, db: 'zero_v19' } }));
+
+    await sameOrigin.authenticateSameOrigin({ email: 'a@b.c', password: 'x' });
+
+    const posted = new URLSearchParams(fetchMock.mock.calls[1][1].body as string);
+    expect(posted.get('db')).toBe('zero_v19');
+  });
+
+  it('reports the Odoo login error when the cookie was not established', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => loginHtml() })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => '<p class="alert alert-danger" role="alert">Yanlış giriş/şifre</p>',
+      })
+      .mockResolvedValueOnce(
+        jsonResponse({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: 100, message: 'Odoo Session Expired', data: { message: 'Session expired' } },
+        }),
+      );
+
+    await expect(sameOrigin.authenticateSameOrigin({ email: 'a@b.c', password: 'yanlis' })).rejects.toThrow(
+      'Yanlış giriş/şifre',
+    );
+  });
+
+  it('fails clearly when the login page has no csrf token', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => '<html>maintenance</html>',
+    });
+    await expect(sameOrigin.authenticateSameOrigin({ email: 'a@b.c', password: 'x' })).rejects.toThrow(
+      'Odoo giriş formu bulunamadı.',
+    );
   });
 });

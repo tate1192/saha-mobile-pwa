@@ -30,7 +30,7 @@ veya doğrudan **Demo olarak gir** butonu.
 
 ## Özellikler
 
-- **Giriş:** sunucu adresi → veritabanı → kullanıcı/şifre; demo giriş; oturum `SecureStore`'da (web'de `localStorage`).
+- **Giriş:** sunucu adresi → veritabanı → kullanıcı/şifre (müşteri domaininden `/saha/` alt yolundan kurulan build'de tek adım: e-posta + şifre, DB `dbfilter`'dan gelir — `docs/deploy-customer.md`); demo giriş; oturum `SecureStore`'da (web'de `localStorage`).
 - **İşlerim:** Bugün / Yaklaşan / Tümü filtreleri, durum rozetleri, öncelik, ekip, adres.
 - **İş detayı:** müşteri, adres, harita/yol tarifi, plan, açıklama, bağlı formlar; cihazdan konum alma; **Servise başla** / **İşi bitir**.
 - **Formlarım:** Açık / Tamamlanan / Tümü; form merkezli ve işe bağlı formlar.

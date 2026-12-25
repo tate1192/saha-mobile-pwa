@@ -1,5 +1,9 @@
 // Saha PWA service worker - hash'li bundle'lar icin cache, gezinme icin ag-oncelikli
-const CACHE = 'saha-shell-v1';
+// BASE is filled in at deploy time: '' for a domain root, '/saha' when the app
+// is served under the customer's own Odoo domain (…/saha/).
+const BASE = '__BASE__';
+const CACHE = BASE ? `saha-shell-v1${BASE.replace(/\//g, '-')}` : 'saha-shell-v1';
+const INDEX = `${BASE}/index.html`;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -27,16 +31,16 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/index.html', copy));
+          caches.open(CACHE).then((c) => c.put(INDEX, copy));
           return res;
         })
-        .catch(() => caches.match('/index.html').then((r) => r || Response.error())),
+        .catch(() => caches.match(INDEX).then((r) => r || Response.error())),
     );
     return;
   }
 
   // Hash'li statik dosyalar: cache-oncelikli
-  if (url.pathname.startsWith('/_expo/') || url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith(`${BASE}/_expo/`) || url.pathname.startsWith(`${BASE}/assets/`)) {
     event.respondWith(
       caches.match(req).then((hit) =>
         hit ||
