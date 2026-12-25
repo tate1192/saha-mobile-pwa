@@ -342,8 +342,8 @@ export default function LoginScreen() {
             ) : null}
 
             <Text style={styles.note}>
-              Giriş gerçek Odoo oturumu ile açılır · iş/form verisi `field_operation_mobile`
-              modülü hazır olunca gelecek.
+              Giriş gerçek Odoo oturumu ile açılır · iş/form verisi şimdilik demo (mock)
+              API'den gelir.
             </Text>
           </View>
         </ScrollView>
