@@ -1,4 +1,5 @@
 import { normalizeServerUrl } from '@/src/utils/url';
+import { SAME_ORIGIN } from '@/src/config';
 import type { Session } from './types';
 
 /**
@@ -68,6 +69,9 @@ interface AuthenticateResult {
  * hit the typed URL directly.
  */
 export function apiBase(serverUrl: string): string {
+  // Same-origin build (served under the customer's Odoo domain, e.g. /saha/):
+  // talk to the page's own origin with relative paths — no CORS proxy needed.
+  if (SAME_ORIGIN) return '';
   const proxied = process.env.EXPO_PUBLIC_ODOO_PROXY === 'true';
   const browser = typeof window !== 'undefined' && typeof window.location !== 'undefined';
   const target = normalizeServerUrl(serverUrl);
@@ -81,6 +85,15 @@ export function apiBase(serverUrl: string): string {
   return target;
 }
 
+/**
+ * The page's own origin (`https://uzmantem.com`) in a browser; empty on native.
+ * The same-origin build logs in against this address without asking the user.
+ */
+export function currentOriginUrl(): string {
+  if (typeof window === 'undefined' || !window.location) return '';
+  return window.location.origin;
+}
+
 function friendlyError(error: JsonRpcError): string {
   const raw = error.data?.message ?? error.message ?? '';
   if (/access denied/i.test(raw)) return 'E-posta veya şifre hatalı.';
@@ -90,7 +103,8 @@ function friendlyError(error: JsonRpcError): string {
 
 async function rpc<T>(serverUrl: string, path: string, params: unknown): Promise<T> {
   const base = apiBase(serverUrl);
-  if (!base) throw new Error('Sunucu adresi zorunlu.');
+  // Same-origin builds call relative paths ('/web/...'): an empty base is valid.
+  if (!base && !SAME_ORIGIN) throw new Error('Sunucu adresi zorunlu.');
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -137,6 +151,95 @@ export async function listDatabases(serverUrl: string): Promise<string[]> {
   }
   if (!Array.isArray(result)) return [];
   return result.filter((name): name is string => typeof name === 'string');
+}
+
+interface SameOriginLoginResult {
+  uid?: number | false;
+  db?: string;
+  name?: string;
+  username?: string;
+}
+
+function parseCsrfToken(html: string): string {
+  const match = html.match(/name="csrf_token"[^>]*value="([^"]+)"/);
+  return match ? match[1] : '';
+}
+
+function parseLoginAlert(html: string): string {
+  const match = html.match(/class="alert alert-danger"[^>]*>\s*([^<]+)/);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Real Odoo login on a same-origin deployment, through the browser's own
+ * `/web/login` form.
+ *
+ * `/web/session/authenticate` requires the database name and `/web/database/list`
+ * is closed on most production servers (`list_db = False`); the login form does
+ * not: Odoo resolves the database from `dbfilter` for the host, so the field
+ * worker only types e-mail and password. After the POST the session cookie is
+ * verified with `/web/session/get_session_info`, which also returns the
+ * database name, uid and user name.
+ */
+export async function authenticateSameOrigin(input: {
+  email: string;
+  password: string;
+}): Promise<Session> {
+  const page = await fetch('/web/login', { credentials: 'include' });
+  if (!page.ok) throw new OdooTransportError(`Sunucu ${page.status} döndü.`);
+  const html = await page.text();
+  const csrf = parseCsrfToken(html);
+  if (!csrf) throw new OdooTransportError('Odoo giriş formu bulunamadı.');
+  // Rendered only when the host exposes several databases; single-DB
+  // deployments rely on dbfilter and omit the field.
+  const dbField = html.match(/name="db"[^>]*value="([^"]+)"/);
+
+  const body = new URLSearchParams();
+  body.set('csrf_token', csrf);
+  body.set('login', input.email);
+  body.set('password', input.password);
+  if (dbField && dbField[1]) body.set('db', dbField[1]);
+
+  const response = await fetch('/web/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+    credentials: 'include',
+  });
+  const after = await response.text();
+
+  let info: SameOriginLoginResult | null = null;
+  try {
+    info = await rpc<SameOriginLoginResult | null>('', '/web/session/get_session_info', {});
+  } catch (caught) {
+    if (caught instanceof OdooRpcError && isSessionRejection(caught)) {
+      throw new Error(parseLoginAlert(after) || 'E-posta veya şifre hatalı.');
+    }
+    throw caught;
+  }
+  if (!info || typeof info.uid !== 'number' || info.uid <= 0) {
+    throw new Error(parseLoginAlert(after) || 'E-posta veya şifre hatalı.');
+  }
+
+  const database = info.db ?? '';
+  const login = info.username ?? input.email;
+  const name = info.name?.trim() || login;
+
+  return {
+    token: `${ODOO_SESSION_PREFIX}${database || 'same-origin'}-${info.uid}-${Date.now()}`,
+    user: { id: info.uid, name, email: login },
+    tenant: {
+      code: database || 'same-origin',
+      name: database || 'same-origin',
+      serverUrl: currentOriginUrl(),
+      database,
+    },
+    // The app never derives capabilities from Odoo groups. They arrive with
+    // `/api/mobile/v1/bootstrap`; until that endpoint exists an Odoo login
+    // grants nothing in the UI.
+    capabilities: [],
+    expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+  };
 }
 
 /** Real Odoo login via `/web/session/authenticate`. */

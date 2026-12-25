@@ -13,12 +13,17 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from '@/src/api/client';
-import { authenticate, listDatabases as fetchDatabases } from '@/src/api/odoo';
+import {
+  authenticate,
+  authenticateSameOrigin,
+  currentOriginUrl,
+  listDatabases as fetchDatabases,
+} from '@/src/api/odoo';
 import { normalizeServerUrl } from '@/src/utils/url';
 import { Button } from '@/src/components/Button';
 import { Field, Input } from '@/src/components/Field';
 import { useAuthStore } from '@/src/auth/store';
-import { DEMO_MODE } from '@/src/config';
+import { DEMO_MODE, SAME_ORIGIN } from '@/src/config';
 import { AppColors, darkColors, lightColors, radius, shadow, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme/ThemeProvider';
 
@@ -36,8 +41,13 @@ export default function LoginScreen() {
   const { colors, isDark } = useTheme();
   const styles = isDark ? darkStyles : lightStyles;
 
-  const [step, setStep] = useState<Step>('server');
-  const [serverUrl, setServerUrl] = useState(DEMO_MODE ? DEMO_SERVER : '');
+  // Same-origin build (installed from a customer's own Odoo domain, …/saha/):
+  // the server is this page's origin and Odoo resolves the database from the
+  // host's dbfilter, so the login is a single e-mail + password step.
+  const [step, setStep] = useState<Step>(SAME_ORIGIN ? 'credentials' : 'server');
+  const [serverUrl, setServerUrl] = useState(
+    SAME_ORIGIN ? currentOriginUrl() : DEMO_MODE ? DEMO_SERVER : '',
+  );
   const [databases, setDatabases] = useState<string[]>([]);
   const [database, setDatabase] = useState(DEMO_MODE ? DEMO_DATABASE : '');
   const [email, setEmail] = useState(DEMO_MODE ? DEMO_EMAIL : '');
@@ -90,7 +100,9 @@ export default function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      const session = await authenticate({ serverUrl, database, email, password });
+      const session = SAME_ORIGIN
+        ? await authenticateSameOrigin({ email, password })
+        : await authenticate({ serverUrl, database, email, password });
       await adopt(session);
       router.replace('/(tabs)/jobs');
     } catch (caught) {
@@ -145,15 +157,19 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View style={styles.card}>
-            <View style={styles.progressRow}>
-              {[1, 2, 3].map((index) => (
-                <View
-                  key={index}
-                  style={[styles.progressDot, index <= stepIndex ? styles.progressDotActive : null]}
-                />
-              ))}
-            </View>
-            <Text style={styles.eyebrow}>Adım {stepIndex} / 3</Text>
+            {SAME_ORIGIN ? null : (
+              <>
+                <View style={styles.progressRow}>
+                  {[1, 2, 3].map((index) => (
+                    <View
+                      key={index}
+                      style={[styles.progressDot, index <= stepIndex ? styles.progressDotActive : null]}
+                    />
+                  ))}
+                </View>
+                <Text style={styles.eyebrow}>Adım {stepIndex} / 3</Text>
+              </>
+            )}
 
             {step === 'server' ? (
               <>
@@ -264,18 +280,20 @@ export default function LoginScreen() {
                 <Text style={styles.title}>Giriş yap</Text>
                 <Text style={styles.subtitle}>Odoo kullanıcı hesabınla devam et.</Text>
 
-                <View style={styles.summary}>
-                  <Pressable onPress={() => setStep('server')}>
-                    <Text style={styles.summaryLabel}>Sunucu</Text>
-                    <Text style={styles.summaryValue} numberOfLines={1}>
-                      {serverUrl}
-                    </Text>
-                  </Pressable>
-                  <Pressable onPress={() => setStep('database')}>
-                    <Text style={styles.summaryLabel}>Veritabanı</Text>
-                    <Text style={styles.summaryValue}>{database}</Text>
-                  </Pressable>
-                </View>
+                {SAME_ORIGIN ? null : (
+                  <View style={styles.summary}>
+                    <Pressable onPress={() => setStep('server')}>
+                      <Text style={styles.summaryLabel}>Sunucu</Text>
+                      <Text style={styles.summaryValue} numberOfLines={1}>
+                        {serverUrl}
+                      </Text>
+                    </Pressable>
+                    <Pressable onPress={() => setStep('database')}>
+                      <Text style={styles.summaryLabel}>Veritabanı</Text>
+                      <Text style={styles.summaryValue}>{database}</Text>
+                    </Pressable>
+                  </View>
+                )}
 
                 <Field label="E-posta" required>
                   <Input
@@ -313,11 +331,13 @@ export default function LoginScreen() {
                     onPress={() => void demoLogin()}
                   />
                 ) : null}
-                <Button
-                  title="Sunucu / veritabanını değiştir"
-                  variant="ghost"
-                  onPress={() => setStep('server')}
-                />
+                {SAME_ORIGIN ? null : (
+                  <Button
+                    title="Sunucu / veritabanını değiştir"
+                    variant="ghost"
+                    onPress={() => setStep('server')}
+                  />
+                )}
               </>
             ) : null}
 
