@@ -33,6 +33,9 @@ export function isNetworkError(error: unknown): boolean {
       response?: { status?: number };
     };
     if (candidate.name === 'AbortError') return true;
+    // The Odoo client marks failures that never produced a JSON-RPC answer
+    // (fetch failure, non-2xx, gateways) as transport errors.
+    if (candidate.name === 'OdooTransportError') return true;
 
     const status = candidate.status ?? candidate.response?.status;
     if (typeof status === 'number' && (status >= 500 || status === 408 || status === 429)) {

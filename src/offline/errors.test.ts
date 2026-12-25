@@ -17,6 +17,12 @@ describe('isNetworkError', () => {
     expect(isNetworkError(error)).toBe(true);
   });
 
+  it('treats an Odoo transport failure as a network error', () => {
+    const error = new Error('Sunucu 502 döndü.');
+    error.name = 'OdooTransportError';
+    expect(isNetworkError(error)).toBe(true);
+  });
+
   it('treats 5xx, 408 and 429 as retryable', () => {
     expect(isNetworkError({ status: 503 })).toBe(true);
     expect(isNetworkError({ status: 408 })).toBe(true);

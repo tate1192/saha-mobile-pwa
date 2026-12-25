@@ -52,6 +52,20 @@ describe('apiBase', () => {
     vi.stubGlobal('window', { location: { href: 'https://mobil.truncservis.com/' } });
     expect(apiBase('')).toBe('/odoo');
   });
+
+  it('keeps a host:port typed for the proxy', () => {
+    process.env.EXPO_PUBLIC_ODOO_PROXY = 'true';
+    vi.stubGlobal('window', { location: { href: 'https://mobil.truncservis.com/' } });
+    expect(apiBase('https://erp.example.com:8443/')).toBe('/api/odoo/erp.example.com:8443');
+  });
+
+  it('refuses a server address that is not a bare host', () => {
+    process.env.EXPO_PUBLIC_ODOO_PROXY = 'true';
+    vi.stubGlobal('window', { location: { href: 'https://mobil.truncservis.com/' } });
+    expect(apiBase('https://user@evil.example.com')).toBe('');
+    expect(apiBase('https://a..b')).toBe('');
+    expect(apiBase('https://-bad.example.com')).toBe('');
+  });
 });
 
 describe('listDatabases', () => {
