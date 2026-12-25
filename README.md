@@ -1,7 +1,7 @@
 # Saha Mobile
 
 > Odoo 19 tabanlı saha operasyon backend'i için Expo / React Native mobil istemcisi.
-> Durum: **Expo iskeleti hazır; mock API ile çalışıyor.** Gerçek Odoo bağlantısı henüz yok.
+> Durum: giriş gerçek Odoo oturumuyla çalışır (merkezi kurulumda sunucu adresi → veritabanı → kullanıcı/şifre, müşteri domainindeki `/saha/` kurulumunda tek adım e-posta + şifre). **İş/form verisi hâlâ mock API'den gelir**; `field_operation_mobile` modülü ve `/api/mobile/v1` henüz yok.
 
 ## Hızlı başlangıç
 
@@ -23,7 +23,7 @@ Demo giriş:
 
 veya doğrudan **Demo olarak gir** butonu.
 
-> Bu sürümdeki tüm veriler mock'tur. Gerçek Odoo'ya bağlanmaz; sayfa yenilenince demo verileri sıfırlanır.
+> İş/form verisi mock'tur; gerçek Odoo'ya yalnızca giriş ve veritabanı listesi gider. Sayfa yenilenince demo verileri sıfırlanır.
 >
 > Demo butonu yalnızca `__DEV__` veya `EXPO_PUBLIC_DEMO_MODE=true` build'de görünür.
 > Üretim build'inde alanlar boş başlar.
@@ -118,6 +118,7 @@ docs/                # mimari, API, yol haritası, ekran görüntüleri
 | [docs/architecture.md](docs/architecture.md) | Mobil uygulama mimarisi, offline stratejisi, yetki modeli |
 | [docs/api.md](docs/api.md) | Mobil API sözleşmesi taslağı |
 | [docs/roadmap.md](docs/roadmap.md) | Fazlar ve sonraki adımlar |
+| [docs/deploy-customer.md](docs/deploy-customer.md) | Müşteri Odoo domainine `/saha/` kurulumu (nginx, env, build) |
 
 ## Doğrulama
 
@@ -140,14 +141,17 @@ ardından `node scripts/patch-web-html.mjs` çalıştır.
 - `npx serve dist -s`
 - Nginx: `try_files $uri $uri/ /index.html;`
 
+`scripts/deploy_web.sh` build + PWA katmanını (manifest, `sw.js`, ikonlar, `index.html` enjeksiyonu)
+ve rsync/nginx reload'u tek adımda yapar; müşteri domaini kurulumu için `docs/deploy-customer.md`.
+
 ## Lisans
 
 AGPL-3.0-only. Ayrıntı: [LICENSE](LICENSE).
 
 ## Sıradaki adım
 
-1. Odoo tarafındaki mobil API modülünü ve `/api/mobile/v1` sözleşmesini tamamla.
-2. Mock API yerine HTTP istemcisini bağla (login, jobs, forms, sign).
+1. Odoo tarafındaki mobil API modülünü ve `/api/mobile/v1` sözleşmesini tamamla (`/bootstrap` yetenekleri de buradan gelecek).
+2. Mock API yerine HTTP istemcisini bağla (`src/api/raw.ts` → HTTP; jobs, forms, sign, media).
 3. Offline outbox için gerçek API idempotency/çakışma kurallarını bağla.
-4. Gerçek imza canvas'ı, kamera ve arka plan GPS'i ekle.
-5. EAS Build ile Android/iOS preview build al.
+4. Push bildirim ve vardiya bazlı arka plan GPS'i ekle.
+5. EAS Build production profilini al (preview APK `eas.json` içinde hazır).

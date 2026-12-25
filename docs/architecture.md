@@ -1,6 +1,6 @@
 # Mimari
 
-> Durum: hedef mimari taslağı; Expo iskeleti mevcut, gerçek API henüz yok.
+> Durum: giriş gerçek Odoo oturumuyla çalışır; iş/form verisi mock API'den gelir, mobil API modülü (`/api/mobile/v1`) henüz yok.
 
 ## 1. İlkeler
 
@@ -195,7 +195,7 @@ Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açıl�
 
 ## 12. Sıradaki adımlar
 
-1. Gerçek API istemcisi (`login`, `jobs`, `forms`, `sign`).
-2. SQLite + outbox + çakışma yönetimi.
-3. Gerçek imza canvas'ı, kamera, GPS.
-4. Push + EAS Build.
+1. Odoo mobil API modülü (`/api/mobile/v1`) ve `/api/mobile/v1/bootstrap` yetenekleri.
+2. HTTP istemcisi (`src/api/raw.ts` → HTTP: jobs, forms, sign, media) + outbox idempotency/çakışma kuralları.
+3. Push bildirim ve vardiya bazlı arka plan GPS.
+4. EAS Build production.
