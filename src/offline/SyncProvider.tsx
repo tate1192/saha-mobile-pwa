@@ -14,6 +14,7 @@ import * as Network from 'expo-network';
 import { useAuthStore } from '@/src/auth/store';
 import { sweepOrphanBlobs } from './blob-gc';
 import { flushOutbox } from './flush';
+import { reconcileAfterFailures } from './reconcile';
 import { processOperation } from './sync-ops';
 import {
   clearFailedOperations,
@@ -81,9 +82,20 @@ export function SyncProvider({ children }: PropsWithChildren) {
 
     syncingRef.current = false;
     setSyncing(false);
+
+    if (result.failedIds.length > 0) {
+      // A rejected operation leaves its optimistic effect in the cache; rebuild
+      // those records from the server so the UI stops showing a state the
+      // server never accepted.
+      const failedOperations = operations.filter((operation) =>
+        result.failedIds.includes(operation.id),
+      );
+      await reconcileAfterFailures(failedOperations);
+    }
+
     await refreshPending();
 
-    if (result.succeeded > 0) {
+    if (result.succeeded > 0 || result.failed > 0) {
       void queryClient.invalidateQueries();
     }
 

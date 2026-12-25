@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { apiBase, authenticate, listDatabases } from './odoo';
+import { apiBase, authenticate, destroySession, isOdooSessionToken, listDatabases, verifySession } from './odoo';
 
 const fetchMock = vi.fn();
 
@@ -105,7 +105,9 @@ describe('authenticate', () => {
     expect(session.user).toEqual({ id: 7, name: 'Ali Veli', email: 'ali@truncservis.com' });
     expect(session.tenant.code).toBe('master_v19');
     expect(session.tenant.serverUrl).toBe('https://truncservis.com');
-    expect(session.capabilities).toContain('forms.sign');
+    // Capabilities come from `/api/mobile/v1/bootstrap`, never from a login.
+    expect(session.capabilities).toEqual([]);
+    expect(isOdooSessionToken(session.token)).toBe(true);
   });
 
   it('rejects a null result as bad credentials', async () => {
@@ -118,5 +120,87 @@ describe('authenticate', () => {
         password: 'yanlis',
       }),
     ).rejects.toThrow('E-posta veya şifre hatalı.');
+  });
+
+  it('keeps the friendly message for an Access Denied login error', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: 0, message: 'Odoo Server Error', data: { message: 'Access Denied' } },
+      }),
+    );
+    await expect(
+      authenticate({
+        serverUrl: 'truncservis.com',
+        database: 'master_v19',
+        email: 'x@y.com',
+        password: 'yanlis',
+      }),
+    ).rejects.toThrow('E-posta veya şifre hatalı.');
+  });
+});
+
+describe('verifySession', () => {
+  it('reports a live session', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ result: { uid: 7 } }));
+    await expect(verifySession('truncservis.com')).resolves.toBe('valid');
+  });
+
+  it('reports a dropped session from the Odoo 19 session-expired error', async () => {
+    // Odoo answers `/web/session/get_session_info` (auth='user') with HTTP 200
+    // and this JSON-RPC error when the cookie is missing or expired.
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: {
+          code: 100,
+          message: 'Odoo Session Expired',
+          data: {
+            name: 'odoo.http.SessionExpiredException',
+            message: 'Session expired',
+          },
+        },
+      }),
+    );
+    await expect(verifySession('truncservis.com')).resolves.toBe('invalid');
+  });
+
+  it('stays inconclusive on an unrelated server error', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: 0, message: 'Odoo Server Error', data: { message: 'boom' } },
+      }),
+    );
+    await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
+  });
+
+  it('stays inconclusive when the server cannot be reached', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
+  });
+
+  it('stays inconclusive on an HTTP error from the proxy', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(null, false, 502));
+    await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
+  });
+});
+
+describe('destroySession', () => {
+  it('posts to the Odoo session destroy route', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ result: true }));
+    await destroySession('truncservis.com');
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://truncservis.com/web/session/destroy');
+    expect(JSON.parse(init.body)).toEqual({ jsonrpc: '2.0', method: 'call', params: {} });
+  });
+
+  it('never throws when the destroy call fails', async () => {
+    fetchMock.mockRejectedValue(new Error('dns'));
+    await expect(destroySession('truncservis.com')).resolves.toBeUndefined();
   });
 });

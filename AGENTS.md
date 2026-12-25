@@ -54,6 +54,7 @@ Yeni native paket eklerken `npx expo install <paket>` kullan; sürümü SDK 58'e
 - Ekranlar `api` (`src/api/client.ts`) üzerinden çalışır; offline önbellek/outbox `src/offline` altında. Mutation'larda `networkMode: 'always'` korunmalı.
 - Yeni mutation eklerken offline karşılığını `src/offline/api.ts` ve `outbox.ts` içine ekle.
 - Cache/outbox anahtarları tenant+kullanıcı kapsamlıdır; logout temizliğini bozma. Kalıcı iş kuralı hatalarını kuyruğu kilitlemeden `failed` listesine al.
+- Gerçek Odoo girişi yetki vermez (`capabilities: []`); yetenekler `/api/mobile/v1/bootstrap` ile gelir. Oturum Odoo çerezine bağlıdır: açılışta `verifySession`, çıkışta `destroySession` çağrılır; ağ yoksa oturum silinmez. `failed` operasyonların iyimser cache etkisi `src/offline/reconcile.ts` ile geri alınır — yeni mutation eklerken bunu bozma.
 - İmza `data:image/png` data URL olarak outbox'ta taşınır. Fotoğraf byte'ları `blob.<photoId>` anahtarında, outbox/cache yalnızca metadata tutar; form başına 6 foto sınırını, web 4M / native 200M blob bütçesini ve kapanışta blob serbest bırakmayı (`src/offline/blob-gc.ts`) koru. Konum `GeoPoint` olarak `job.location` operasyonuna yazılır.
 - `ios/` ve `android/` klasörlerini elle oluşturma; `app.json`/config plugin kullan.
 - Expo Go, native modülleri sınırlı içerir; yeni native modül eklendiğinde development build gerekir.

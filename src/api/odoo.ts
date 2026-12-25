@@ -1,31 +1,53 @@
 import { normalizeServerUrl } from '@/src/utils/url';
-import type { Capability, Session } from './types';
+import type { Session } from './types';
 
 /**
- * Minimal Odoo JSON-RPC client. Only the two endpoints the login screen needs:
- * database discovery and session authentication. Job/form data still comes from
- * the mock API until `field_operation_mobile` lands on the Odoo side.
+ * Minimal Odoo JSON-RPC client: database discovery, session authentication,
+ * session check and session destroy. Job/form data still comes from the mock
+ * API until `field_operation_mobile` lands on the Odoo side.
  */
 const TIMEOUT_MS = 8000;
 
-/** Every capability the app knows about; Odoo-side group mapping comes later. */
-const ALL_CAPABILITIES: Capability[] = [
-  'jobs.view',
-  'jobs.execute',
-  'forms.view',
-  'forms.fill',
-  'forms.sign',
-  'forms.close',
-  'forms.create',
-  'stock.consume',
-  'gps.track',
-  'media.upload',
-  'media.view',
-];
+/**
+ * Real Odoo logins carry a local session marker, not a bearer credential: the
+ * actual authentication is the Odoo session cookie set by
+ * `/web/session/authenticate`. The prefix only lets the UI tell an Odoo session
+ * apart from the mock login.
+ */
+const ODOO_SESSION_PREFIX = 'odoo-';
+
+export function isOdooSessionToken(token: string | null | undefined): boolean {
+  return token?.startsWith(ODOO_SESSION_PREFIX) ?? false;
+}
 
 interface JsonRpcError {
   data?: { message?: string; name?: string };
   message?: string;
+  code?: number;
+}
+
+/** The request never reached Odoo, or Odoo did not answer with JSON-RPC. */
+export class OdooTransportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OdooTransportError';
+  }
+}
+
+/**
+ * Odoo itself answered with a JSON-RPC error. `code` is Odoo's error code:
+ * 100 = expired/missing session, 404 = unknown route, 0 = server error.
+ */
+export class OdooRpcError extends Error {
+  code?: number;
+  errorName?: string;
+
+  constructor(message: string, error: JsonRpcError) {
+    super(message);
+    this.name = 'OdooRpcError';
+    this.code = error.code;
+    this.errorName = error.data?.name;
+  }
 }
 
 interface JsonRpcResponse<T> {
@@ -82,18 +104,18 @@ async function rpc<T>(serverUrl: string, path: string, params: unknown): Promise
       signal: controller.signal,
     });
   } catch {
-    throw new Error('Sunucuya ulaşılamadı. Adresi ve bağlantıyı kontrol et.');
+    throw new OdooTransportError('Sunucuya ulaşılamadı. Adresi ve bağlantıyı kontrol et.');
   } finally {
     clearTimeout(timer);
   }
 
   if (!response.ok) {
-    throw new Error(`Sunucu ${response.status} döndü.`);
+    throw new OdooTransportError(`Sunucu ${response.status} döndü.`);
   }
 
   const payload = (await response.json().catch(() => null)) as JsonRpcResponse<T> | null;
-  if (!payload) throw new Error('Sunucudan geçersiz yanıt geldi.');
-  if (payload.error) throw new Error(friendlyError(payload.error));
+  if (!payload) throw new OdooTransportError('Sunucudan geçersiz yanıt geldi.');
+  if (payload.error) throw new OdooRpcError(friendlyError(payload.error), payload.error);
   return payload.result as T;
 }
 
@@ -139,7 +161,7 @@ export async function authenticate(input: {
   const name = result.name?.trim() || login;
 
   return {
-    token: `odoo-${database}-${result.uid}-${Date.now()}`,
+    token: `${ODOO_SESSION_PREFIX}${database}-${result.uid}-${Date.now()}`,
     user: { id: result.uid, name, email: login },
     tenant: {
       code: database,
@@ -147,8 +169,62 @@ export async function authenticate(input: {
       serverUrl: normalizeServerUrl(input.serverUrl),
       database,
     },
-    capabilities: ALL_CAPABILITIES,
-    // Odoo's session cookie lives a week by default.
+    // The app never derives capabilities from Odoo groups. They arrive with
+    // `/api/mobile/v1/bootstrap`; until that endpoint exists an Odoo login
+    // grants nothing in the UI.
+    capabilities: [],
+    // Advisory only: Odoo decides the cookie lifetime, so the session is
+    // re-checked against the server on every hydrate (see verifySession).
     expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   };
+}
+
+interface SessionInfoResult {
+  uid?: number | false;
+}
+
+/**
+ * Checks whether the server still accepts the stored Odoo session cookie.
+ * `unknown` means the check itself could not run (offline); the caller must
+ * keep a session in that state instead of logging the user out and wiping the
+ * outbox just because the device has no connectivity.
+ */
+export type SessionCheck = 'valid' | 'invalid' | 'unknown';
+
+/**
+ * Odoo 19 routes `/web/session/get_session_info` with `auth='user'`: a missing
+ * or expired cookie is answered with a JSON-RPC error (code 100,
+ * `SessionExpiredException`), never with a `{uid: false}` result body.
+ */
+function isSessionRejection(error: OdooRpcError): boolean {
+  if (error.code === 100) return true;
+  if (error.errorName === 'odoo.http.SessionExpiredException') return true;
+  return /session expired/i.test(error.message);
+}
+
+export async function verifySession(serverUrl: string): Promise<SessionCheck> {
+  try {
+    const result = await rpc<SessionInfoResult | null>(
+      serverUrl,
+      '/web/session/get_session_info',
+      {},
+    );
+    return typeof result?.uid === 'number' && result.uid > 0 ? 'valid' : 'invalid';
+  } catch (caught) {
+    // A session rejection ends the session; a transport failure, HTTP error or
+    // any other server error stays inconclusive so the caller can keep the
+    // session instead of wiping the outbox.
+    return caught instanceof OdooRpcError && isSessionRejection(caught)
+      ? 'invalid'
+      : 'unknown';
+  }
+}
+
+/** Revokes the Odoo session cookie server-side. Best effort. */
+export async function destroySession(serverUrl: string): Promise<void> {
+  try {
+    await rpc<unknown>(serverUrl, '/web/session/destroy', {});
+  } catch {
+    // The local session is cleared either way.
+  }
 }
