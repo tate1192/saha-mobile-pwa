@@ -23,6 +23,31 @@ export function isOdooSessionToken(token: string | null | undefined): boolean {
 interface JsonRpcError {
   data?: { message?: string; name?: string };
   message?: string;
+  code?: number;
+}
+
+/** The request never reached Odoo, or Odoo did not answer with JSON-RPC. */
+export class OdooTransportError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OdooTransportError';
+  }
+}
+
+/**
+ * Odoo itself answered with a JSON-RPC error. `code` is Odoo's error code:
+ * 100 = expired/missing session, 404 = unknown route, 0 = server error.
+ */
+export class OdooRpcError extends Error {
+  code?: number;
+  errorName?: string;
+
+  constructor(message: string, error: JsonRpcError) {
+    super(message);
+    this.name = 'OdooRpcError';
+    this.code = error.code;
+    this.errorName = error.data?.name;
+  }
 }
 
 interface JsonRpcResponse<T> {
@@ -79,18 +104,18 @@ async function rpc<T>(serverUrl: string, path: string, params: unknown): Promise
       signal: controller.signal,
     });
   } catch {
-    throw new Error('Sunucuya ulaşılamadı. Adresi ve bağlantıyı kontrol et.');
+    throw new OdooTransportError('Sunucuya ulaşılamadı. Adresi ve bağlantıyı kontrol et.');
   } finally {
     clearTimeout(timer);
   }
 
   if (!response.ok) {
-    throw new Error(`Sunucu ${response.status} döndü.`);
+    throw new OdooTransportError(`Sunucu ${response.status} döndü.`);
   }
 
   const payload = (await response.json().catch(() => null)) as JsonRpcResponse<T> | null;
-  if (!payload) throw new Error('Sunucudan geçersiz yanıt geldi.');
-  if (payload.error) throw new Error(friendlyError(payload.error));
+  if (!payload) throw new OdooTransportError('Sunucudan geçersiz yanıt geldi.');
+  if (payload.error) throw new OdooRpcError(friendlyError(payload.error), payload.error);
   return payload.result as T;
 }
 
@@ -166,6 +191,17 @@ interface SessionInfoResult {
  */
 export type SessionCheck = 'valid' | 'invalid' | 'unknown';
 
+/**
+ * Odoo 19 routes `/web/session/get_session_info` with `auth='user'`: a missing
+ * or expired cookie is answered with a JSON-RPC error (code 100,
+ * `SessionExpiredException`), never with a `{uid: false}` result body.
+ */
+function isSessionRejection(error: OdooRpcError): boolean {
+  if (error.code === 100) return true;
+  if (error.errorName === 'odoo.http.SessionExpiredException') return true;
+  return /session expired/i.test(error.message);
+}
+
 export async function verifySession(serverUrl: string): Promise<SessionCheck> {
   try {
     const result = await rpc<SessionInfoResult | null>(
@@ -174,8 +210,13 @@ export async function verifySession(serverUrl: string): Promise<SessionCheck> {
       {},
     );
     return typeof result?.uid === 'number' && result.uid > 0 ? 'valid' : 'invalid';
-  } catch {
-    return 'unknown';
+  } catch (caught) {
+    // A session rejection ends the session; a transport failure, HTTP error or
+    // any other server error stays inconclusive so the caller can keep the
+    // session instead of wiping the outbox.
+    return caught instanceof OdooRpcError && isSessionRejection(caught)
+      ? 'invalid'
+      : 'unknown';
   }
 }
 

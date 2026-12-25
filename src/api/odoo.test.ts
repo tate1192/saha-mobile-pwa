@@ -121,6 +121,24 @@ describe('authenticate', () => {
       }),
     ).rejects.toThrow('E-posta veya şifre hatalı.');
   });
+
+  it('keeps the friendly message for an Access Denied login error', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: 0, message: 'Odoo Server Error', data: { message: 'Access Denied' } },
+      }),
+    );
+    await expect(
+      authenticate({
+        serverUrl: 'truncservis.com',
+        database: 'master_v19',
+        email: 'x@y.com',
+        password: 'yanlis',
+      }),
+    ).rejects.toThrow('E-posta veya şifre hatalı.');
+  });
 });
 
 describe('verifySession', () => {
@@ -129,13 +147,44 @@ describe('verifySession', () => {
     await expect(verifySession('truncservis.com')).resolves.toBe('valid');
   });
 
-  it('reports a dropped session when the server has no uid', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ result: { uid: false } }));
+  it('reports a dropped session from the Odoo 19 session-expired error', async () => {
+    // Odoo answers `/web/session/get_session_info` (auth='user') with HTTP 200
+    // and this JSON-RPC error when the cookie is missing or expired.
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: {
+          code: 100,
+          message: 'Odoo Session Expired',
+          data: {
+            name: 'odoo.http.SessionExpiredException',
+            message: 'Session expired',
+          },
+        },
+      }),
+    );
     await expect(verifySession('truncservis.com')).resolves.toBe('invalid');
+  });
+
+  it('stays inconclusive on an unrelated server error', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: 0, message: 'Odoo Server Error', data: { message: 'boom' } },
+      }),
+    );
+    await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
   });
 
   it('stays inconclusive when the server cannot be reached', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
+  });
+
+  it('stays inconclusive on an HTTP error from the proxy', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(null, false, 502));
     await expect(verifySession('truncservis.com')).resolves.toBe('unknown');
   });
 });
