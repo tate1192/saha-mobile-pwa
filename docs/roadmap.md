@@ -15,6 +15,8 @@
 
 ## Faz 1 — Gerçek API ve auth
 
+**Durum:** Kısmen — giriş gerçek Odoo oturumuyla çalışıyor (merkezi kurulumda `/web/session/authenticate`, `/saha/` kurulumunda `/web/login` formu); mobil API modülü ve token'lı `/api/mobile/v1` yok.
+
 - Odoo mobil API modülü (`/api/mobile/v1`).
 - Login, token yenileme, cihaz iptali.
 - `bootstrap`, iş listesi, iş detayı.
@@ -24,6 +26,8 @@
 **Çıkış kriteri:** Pilot kullanıcı gerçek Odoo'ya login olup işlerini ve formlarını görebiliyor.
 
 ## Faz 2 — Offline ve saha özellikleri
+
+**Durum:** Kısmen — SQLite/localStorage önbellek, outbox + başarısız kuyruğu, fotoğraf sıkıştırma/kuyruk, imza canvas'ı ve iş bazlı konum tamam; idempotency/çakışma yönetimi ve vardiya bazlı GPS yok.
 
 - SQLite önbellek + outbox.
 - Idempotency ve çakışma yönetimi.

@@ -80,10 +80,17 @@ export function apiBase(serverUrl: string): string {
     // where the request lands: /api/odoo/<host>/web/session/authenticate.
     // nginx only forwards allowlisted hosts (see the /api/odoo/ block).
     const host = target.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    return host ? `/api/odoo/${host}` : '/odoo';
+    if (!host) return '/odoo';
+    // The typed value must be a bare host[:port]: anything else (`user@host`,
+    // query strings, traversal) would let the address pick another upstream
+    // instead of failing.
+    return HOST_PATTERN.test(host) ? `/api/odoo/${host}` : '';
   }
   return target;
 }
+
+const HOST_PATTERN =
+  /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:\d{1,5})?$/i;
 
 /**
  * The page's own origin (`https://uzmantem.com`) in a browser; empty on native.
@@ -104,7 +111,7 @@ function friendlyError(error: JsonRpcError): string {
 async function rpc<T>(serverUrl: string, path: string, params: unknown): Promise<T> {
   const base = apiBase(serverUrl);
   // Same-origin builds call relative paths ('/web/...'): an empty base is valid.
-  if (!base && !SAME_ORIGIN) throw new Error('Sunucu adresi zorunlu.');
+  if (!base && !SAME_ORIGIN) throw new Error('Geçerli bir sunucu adresi gir (https://...).');
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

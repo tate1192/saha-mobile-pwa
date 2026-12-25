@@ -6,7 +6,7 @@ Bu proje, Odoo 19 tabanlı saha operasyon backend'i için Expo/React Native mobi
 
 - Expo SDK 58, React Native 0.88, React 19, TypeScript strict.
 - Expo Router (`app/` dizini).
-- TanStack Query (sunucu durumu), Zustand (oturum), react-hook-form/zod (ileride form doğrulama).
+- TanStack Query (sunucu durumu), Zustand (oturum).
 - Mock API: `src/api/mock.ts`; seam: `src/api/client.ts`.
 
 ## Yapı
