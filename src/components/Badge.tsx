@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { FormStatus, JobStatus } from '@/src/api/types';
+import type { JobStatus } from '@/src/api/types';
 import { AppColors, darkColors, lightColors, radius, spacing } from '@/src/theme';
 import { useTheme } from '@/src/theme/ThemeProvider';
-import { FORM_STATUS, JOB_STATUS } from '@/src/utils/labels';
+import { JOB_STATUS } from '@/src/utils/labels';
 
 type Variant = 'neutral' | 'info' | 'warning' | 'success' | 'danger' | 'primary';
 
@@ -37,10 +37,6 @@ export function JobStatusBadge({ status }: { status: JobStatus }) {
   return <Badge label={meta.label} variant={meta.variant} />;
 }
 
-export function FormStatusBadge({ status }: { status: FormStatus }) {
-  const meta = FORM_STATUS[status];
-  return <Badge label={meta.label} variant={meta.variant} />;
-}
 
 const styles = StyleSheet.create({
   badge: {

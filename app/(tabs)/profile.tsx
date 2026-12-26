@@ -176,7 +176,7 @@ export default function ProfileScreen() {
         </View>
 
         <Text style={styles.note}>
-          Giriş gerçek Odoo oturumu ile açılır; iş/form verisi şimdilik demo (mock)
+          Giriş gerçek Odoo oturumu ile açılır; iş verisi şimdilik demo (mock)
           API'den gelir.
         </Text>
       </ScrollView>

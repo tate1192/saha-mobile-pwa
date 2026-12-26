@@ -1,11 +1,9 @@
-import type { FormPhoto, FormValue, GeoPoint } from '@/src/api/types';
+import type { GeoPoint } from '@/src/api/types';
 import { getLocal, setLocal } from '@/src/storage/local';
-import { deleteBlob } from './blobs';
 import { outboxKey } from './keys';
 import { getOfflineScope } from './scope';
 
 export type JobAction = 'start' | 'done' | 'cancel';
-export type FormSignType = 'customer' | 'staff';
 
 interface OutboxBase {
   id: string;
@@ -20,17 +18,6 @@ export type OutboxOperation = OutboxBase &
   (
     | { type: 'job.status'; jobId: number; action: JobAction }
     | { type: 'job.location'; jobId: number; location: GeoPoint }
-    | { type: 'form.save'; formId: number; fields: Record<string, FormValue> }
-    | {
-        type: 'form.sign';
-        formId: number;
-        signType: FormSignType;
-        name: string;
-        image?: string;
-      }
-    | { type: 'form.photo'; formId: number; photo: FormPhoto }
-    | { type: 'form.complete'; formId: number }
-    | { type: 'form.close'; formId: number }
   );
 
 type Listener = () => void;
@@ -93,16 +80,6 @@ export function enqueueOperation(operation: OutboxOperation): Promise<void> {
   });
 }
 
-async function discardBlobs(items: OutboxOperation[]): Promise<void> {
-  await Promise.all(
-    items.map((item) =>
-      item.type === 'form.photo'
-        ? deleteBlob(item.photo.id).catch(() => undefined)
-        : Promise.resolve(),
-    ),
-  );
-}
-
 export function removeOperation(id: string): Promise<void> {
   return mutate((items) => {
     const index = items.findIndex((item) => item.id === id);
@@ -147,17 +124,14 @@ export function retryFailedOperations(): Promise<void> {
 }
 
 export function clearFailedOperations(): Promise<void> {
-  return mutate(async (items) => {
-    const failed = items.filter((item) => item.failed);
+  return mutate((items) => {
     const remaining = items.filter((item) => !item.failed);
     items.splice(0, items.length, ...remaining);
-    await discardBlobs(failed);
   });
 }
 
 export function clearOutbox(): Promise<void> {
-  return mutate(async (items) => {
-    const removed = items.splice(0, items.length);
-    await discardBlobs(removed);
+  return mutate((items) => {
+    items.splice(0, items.length);
   });
 }

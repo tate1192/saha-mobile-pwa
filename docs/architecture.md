@@ -8,7 +8,7 @@
 2. **Backend tek doğruluk kaynağı:** iş kuralları, yetkiler ve veri Odoo'da kalır.
 3. **İnce mobil API:** app Odoo iç alan adlarına değil, sürümlü bir sözleşmeye bağlanır.
 4. **Tenant-aware:** uygulama birden fazla Odoo veritabanına bağlanabilir; token tenant'a bağlıdır.
-5. **Offline-first:** saha bağlantısı kopabilir; form/imza/foto kaybolmaz.
+5. **Offline-first:** saha bağlantısı kopabilir; iş durumu ve konum kaydı kaybolmaz.
 6. **Geriye uyumluluk:** app eski API sürümleriyle de çalışabilir.
 
 ## 2. Katmanlar
@@ -19,30 +19,27 @@
         ▼
 [Odoo 19 + mobil API modülü]
    ├─ iş (field.operation)
-   ├─ form (field.operation.forms)
    ├─ sektör modülleri (pest / disinfect / grease duct)
    └─ PostgreSQL + filestore
 ```
 
 | Katman | Sorumluluk |
 |---|---|
-| Mobil app | Ekran, offline önbellek, kamera/imza/GPS, push, tenant seçimi |
-| Odoo mobil API | Mobil sözleşme, token, capability, sync, medya |
-| Odoo | İş kuralları, yetkiler, form/imza, stok, rapor |
+| Mobil app | Ekran, offline önbellek, GPS, push, tenant seçimi |
+| Odoo mobil API | Mobil sözleşme, token, capability, sync |
+| Odoo | İş kuralları, yetkiler, stok, rapor |
 | PostgreSQL | Tenant verisi |
 
 ## 3. Mobil uygulama yapısı
 
 ```
 app/                       # expo-router ekranları
-  (tabs)/                  # İşlerim, Formlarım, Profil
+  (tabs)/                  # İşlerim, Profil
   job/[id].tsx             # İş detayı
-  form/[id].tsx            # Form detayı
 src/
   api/                     # tipler, mock API, query key'leri
   auth/                    # SecureStore + Zustand
   components/              # ortak UI
-  forms/                   # şema tabanlı FormRenderer
   theme/                   # renkler, boşluklar
   utils/                   # tarih, etiket, onay
 ```
@@ -58,7 +55,7 @@ src/
 
 Adım 3 ve 4 gerçek Odoo'ya gider: `src/api/odoo.ts` sırasıyla
 `POST /web/database/list` ve `POST /web/session/authenticate` çağırır
-(`list_db = True` gerekir). İş/form verisi hâlâ mock API'den gelir; gerçek veri
+(`list_db = True` gerekir). İş verisi hâlâ mock API'den gelir; gerçek veri
 `field_operation_mobile` modülüyle açılacak.
 
 Web build'i Odoo'ya doğrudan gidemez (Odoo CORS başlığı göndermiyor). Bu yüzden
@@ -99,7 +96,7 @@ servis edilebilir (`docs/deploy-customer.md`):
 - Login → opak cihaz token'ı.
 - DB'de yalnız SHA-256 hash'i; `expires_at`, `revoked`, `device_name`, `platform`, `last_used_at`.
 - Şifre değişimi / pasif kullanıcı → token iptali.
-- İstekler: `Authorization: Bearer <token>`.
+- İstekler: `Authorization: Bearer ***
 - Token native'de yalnızca `SecureStore`'da; loglarda yok.
 - Web önizlemede `localStorage` kullanılır (XSS'e açık). Bu yalnızca dahili önizleme içindir;
   üretim web hedefinde httpOnly cookie veya native uygulama tercih edilmelidir.
@@ -115,9 +112,6 @@ servis edilebilir (`docs/deploy-customer.md`):
   "capabilities": [
     "jobs.view",
     "jobs.execute",
-    "forms.view",
-    "forms.fill",
-    "forms.sign",
     "gps.track"
   ],
   "api_version": "v1",
@@ -133,22 +127,12 @@ Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açıl�
 `/web/session/get_session_info` ile doğrulanır, çıkışta `/web/session/destroy`
 çağrılır.
 
-## 6. Form motoru
+## 6. Offline stratejisi
 
-- Sunucu, form tipine göre bir **şema** döndürür.
-- App sabit bir widget setiyle çizer:
-  `text`, `textarea`, `number`, `boolean`, `select`, `multiselect`, `date`, `lines`, `signature`.
-- Yeni sektör alanları çoğu zaman app güncellemesi gerektirmeden eklenebilir.
-- Sunucu, alanların zorunlu/readonly/görünür olmasını ve son doğrulamayı yönetir.
-
-## 7. Offline stratejisi
-
-- İşler, form şemaları, sözlükler ve kullanıcı profili önbelleklenir.
+- İşler, sözlükler ve kullanıcı profili önbelleklenir.
 - Native'de `expo-sqlite`, web'de `localStorage` anahtar-değer deposu kullanılır.
 - Anahtarlar tenant + kullanıcı kapsamlıdır (`saha.<tenant>.<user>.*`); logout ve süresi geçmiş oturum bu kapsamı temizler.
-- Form/imza/foto/konum outbox'a yazılır; bağlantı gelince gönderilir.
-- İmza: `SignaturePad` çizimi normalize eder; `src/utils/signature-image.ts` strokları RGBA'ya rasterize edip `upng-js` ile PNG üretir. Sonuç `data:image/png;base64,...` olarak saklanır; gerçek API'ye gönderirken `data:` öneki ayrılır.
-- Fotoğraf: `expo-image-picker` (native kamera, web dosya seçici) + `expo-image-manipulator`; genişlik 1280→720 arası kademeli küçültme, JPEG base64 hedefi ~510 KB altı. Byte'lar `saha.<tenant>.<user>.blob.<photoId>` anahtarında; outbox ve form detayı yalnızca `photoId`/metadata taşır, liste cache'lerinde foto alanı yoktur. Kapalı formun blob'ları serbest bırakılır; açılışta referanssız blob süpürgesi çalışır. Toplam blob bütçesi web'de 4M, native'de 200M karakterdir (logout/Temizle de siler).
+- İş durumu ve konum outbox'a yazılır; bağlantı gelince gönderilir.
 - Konum: `expo-location` foreground izni; `GeoPoint` (`lat`, `lng`, `accuracy`, `captured_at`, `source`) iş kaydına yazılır. Taze fix için 30 dk güvenlik tavanı ve **Vazgeç** var; yalnızca 30 dk'dan yeni son bilinen konum yedek olarak kullanılır ve `source: last_known` ile işaretlenir.
 - TanStack Query `networkMode: 'always'`; çevrimdışı mutation'lar pause edilmez, offline API'ye düşer.
 - `SyncProvider` kuyruğun tamamını işler. Ağ hataları exponential backoff (`nextAttemptAt`) ile bekletilir; 4xx/iş kuralı hataları ayrı “başarısız” listesine alınır ve kuyruğu kilitlemez. Sunucu yazımı başarılıysa cache yazımı best-effort'tur; kota hatası operasyonu `failed` yapmaz. Sunucunun reddettiği operasyonun iyimser cache etkisi geri alınır: kayıt sunucudan yeniden okunur, bekleyen operasyonlar üstüne yeniden uygulanır (`src/offline/reconcile.ts`).
@@ -156,16 +140,12 @@ Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açıl�
 - Her mutasyonda `client_uuid` / `Idempotency-Key` (gerçek API için).
 - `expected_write_date` ile çakışma; `409` + sunucu kaydı.
 - `updated_since` ile delta çekme.
-- Fotoğraflar cihazda sıkıştırılır (~300–500 KB hedef); outbox ve önbellek aynı veriyi tuttuğu için localStorage kotası izlenmelidir.
-- Önbellek/kuyruk düz metindir; imza PNG, fotoğraf JPEG ve GPS koordinatları da bu kapsamdadır. Logout temizliği, cihaz disk şifrelemesi ve KVKK aydınlatması ile birlikte değerlendirilmelidir.
 
-## 8. Medya, GPS, push
+## 7. GPS, push
 
-- **Medya:** kamera, sıkıştırma, yükleme kuyruğu; `ir.attachment` + metadata.
-- **GPS:** vardiya başlat/durdur; arka plan konum; 5 dakikalık ping.
 - **Push:** Expo Notifications; cihaz token'ı tenant bazında saklanır.
 
-## 9. Güvenlik
+## 8. Güvenlik
 
 - TLS zorunlu; HSTS.
 - Token yalnız SecureStore'da; loglarda yok.
@@ -174,9 +154,9 @@ Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açıl�
 - Cihaz listesi + iptal.
 - `list_db=False`, `dbfilter`, master password (Odoo tarafı).
 - DB portu dışarı kapalı; tenant DB user'ı en az yetki.
-- KVKK: konum/fotoğraf için aydınlatma, saklama, silme.
+- KVKK: konum verisi için aydınlatma, saklama, silme.
 
-## 10. Tema (açık/koyu)
+## 9. Tema (açık/koyu)
 
 - `src/theme/index.ts` iki palet: `lightColors` / `darkColors`.
 - `src/theme/ThemeProvider.tsx` → `AppThemeProvider` + `useTheme()`.
@@ -186,16 +166,16 @@ Oturum, cihazda saklanan işaretle değil Odoo çereziyle ayakta kalır; açıl�
 - Profil ekranında **Sistem / Açık / Koyu** seçimi.
 - Web `single` export sonrası `scripts/patch-web-html.mjs` ilk boyama/overscroll arka planını yamalar.
 
-## 11. Dağıtım
+## 10. Dağıtım
 
 - **Android:** EAS Build → AAB → Google Play (iç/closed testing).
 - **iOS:** EAS Build → IPA → App Store Connect/TestFlight; uzun vadede unlisted/public App Store.
 - **Güncelleme:** EAS Update (JS) + mağaza sürümü (native).
 - **Sürüm uyumluluğu:** `min_app_version` ile zorunlu güncelleme; API `v1` sabit.
 
-## 12. Sıradaki adımlar
+## 11. Sıradaki adımlar
 
-1. Gerçek API istemcisi (`login`, `jobs`, `forms`, `sign`).
+1. Gerçek API istemcisi (`login`, `jobs`, `jobs/<id>/status`, `gps`).
 2. SQLite + outbox + çakışma yönetimi.
-3. Gerçek imza canvas'ı, kamera, GPS.
+3. GPS takibi.
 4. Push + EAS Build.

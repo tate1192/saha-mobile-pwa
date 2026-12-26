@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { FormDetail } from '@/src/api/types';
-import { readCache, writeCache, cacheForm } from './cache';
+import type { Job } from '@/src/api/types';
+import { cacheJob, readCache, writeCache } from './cache';
 import { cacheKeys } from './keys';
 import { setOfflineScope } from './scope';
 
@@ -29,27 +29,18 @@ class MemoryStorage {
   }
 }
 
-function formWithPhoto(): FormDetail {
+function job(): Job {
   return {
-    id: 55,
-    name: 'FOF-00055',
-    status: 'new',
-    service_type: 'pest',
-    customer_name: 'Müşteri',
-    signed: false,
-    write_date: new Date().toISOString(),
+    id: 101,
+    name: 'FO-2026-00101',
     subject: 'Test',
-    fields: {},
-    schema: { service_type: 'pest', version: 1, sections: [] },
-    signatures: { customer: { signed: false }, staff: { signed: false } },
-    photos: [
-      {
-        id: 'photo-1',
-        name: 'Fotoğraf',
-        data_url: 'data:image/jpeg;base64,abc',
-        created_at: new Date().toISOString(),
-      },
-    ],
+    status: 'planned',
+    priority: '1',
+    start_date: new Date().toISOString(),
+    customer: { id: 1, name: 'Müşteri' },
+    address: { id: 2, name: 'Adres' },
+    team: { id: 3, name: 'Ekip' },
+    write_date: new Date().toISOString(),
   };
 }
 
@@ -63,17 +54,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('form cache without photo bytes', () => {
-  it('keeps only photo metadata in detail and drops photos from lists', async () => {
-    await writeCache(cacheKeys.forms('all'), []);
-    await cacheForm(formWithPhoto());
+describe('job cache', () => {
+  it('keeps the detail and moves the job into the matching lists', async () => {
+    await writeCache(cacheKeys.jobs('all'), []);
+    await cacheJob(job());
 
-    const detail = await readCache<FormDetail>(cacheKeys.form(55));
-    expect(detail?.photos?.[0].id).toBe('photo-1');
-    expect(detail?.photos?.[0].data_url).toBeUndefined();
+    const detail = await readCache<Job>(cacheKeys.job(101));
+    expect(detail?.id).toBe(101);
 
-    const list = await readCache<FormDetail[]>(cacheKeys.forms('all'));
+    const list = await readCache<Job[]>(cacheKeys.jobs('all'));
     expect(list).toHaveLength(1);
-    expect(list?.[0].photos).toBeUndefined();
   });
 });

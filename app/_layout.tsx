@@ -86,7 +86,6 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="login" options={{ animation: 'fade' }} />
         <Stack.Screen name="job/[id]" />
-        <Stack.Screen name="form/[id]" />
       </Stack>
     </NavigationThemeProvider>
   );

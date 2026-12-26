@@ -1,4 +1,4 @@
-import type { FormDetail, FormFilter, Job, JobFilter } from '@/src/api/types';
+import type { Job, JobFilter } from '@/src/api/types';
 import { isToday } from '@/src/utils/date';
 
 export function jobMatchesFilter(
@@ -13,10 +13,4 @@ export function jobMatchesFilter(
     job.status !== 'done' &&
     job.status !== 'cancel'
   );
-}
-
-export function formMatchesFilter(form: FormDetail, filter: FormFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'open') return form.status === 'new' || form.status === 'completed';
-  return form.status === 'done';
 }
