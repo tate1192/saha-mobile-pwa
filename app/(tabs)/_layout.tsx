@@ -49,17 +49,6 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="forms"
-        options={{
-          title: 'Formlarım',
-          tabBarIcon: tabIcon({
-            ios: 'doc.text.fill',
-            android: 'description',
-            web: 'description',
-          }),
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: 'Profil',

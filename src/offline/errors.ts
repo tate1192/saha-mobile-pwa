@@ -19,7 +19,7 @@ export function isStorageQuotaError(error: unknown): boolean {
 export function storageFullError(error: unknown): Error | null {
   if (!isStorageQuotaError(error)) return null;
   return new Error(
-    'Cihaz depolama alanı dolu. Eski fotoğrafları silip tekrar deneyin.',
+    'Cihaz depolama alanı dolu. Eski kayıtları silip tekrar deneyin.',
   );
 }
 

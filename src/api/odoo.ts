@@ -4,7 +4,7 @@ import type { Session } from './types';
 
 /**
  * Minimal Odoo JSON-RPC client: database discovery, session authentication,
- * session check and session destroy. Job/form data still comes from the mock
+ * session check and session destroy. Job data still comes from the mock
  * API until `field_operation_mobile` lands on the Odoo side.
  */
 const TIMEOUT_MS = 8000;

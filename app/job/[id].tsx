@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ActivityIndicator,
   Linking,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,7 +15,7 @@ import { qk } from '@/src/api/query-keys';
 import type { Job } from '@/src/api/types';
 import { useCapability } from '@/src/auth/store';
 import { AppBar } from '@/src/components/AppBar';
-import { FormStatusBadge, JobStatusBadge } from '@/src/components/Badge';
+import { JobStatusBadge } from '@/src/components/Badge';
 import { Button } from '@/src/components/Button';
 import { Card } from '@/src/components/Card';
 import { LocationCard } from '@/src/components/LocationCard';
@@ -26,7 +25,7 @@ import { AppColors, darkColors, lightColors, radius, spacing } from '@/src/theme
 import { useTheme } from '@/src/theme/ThemeProvider';
 import { confirmAction } from '@/src/utils/confirm';
 import { formatDate, formatDayLabel, formatTime } from '@/src/utils/date';
-import { priorityColor, SERVICE_TYPE } from '@/src/utils/labels';
+import { priorityColor } from '@/src/utils/labels';
 import { showMessage } from '@/src/utils/message';
 
 export default function JobDetailScreen() {
@@ -51,7 +50,6 @@ export default function JobDetailScreen() {
     onSuccess: (_updated, action) => {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: qk.job(id) });
-      void queryClient.invalidateQueries({ queryKey: ['forms'] });
       if (action === 'done') {
         showMessage('Tamamlandı', 'İş başarıyla bitirildi.');
       }
@@ -189,33 +187,6 @@ export default function JobDetailScreen() {
           onCapture={() => locationMutation.mutate()}
           onCancel={() => locationAbortRef.current?.abort()}
         />
-
-        <Card style={styles.section}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.sectionTitle}>Formlar</Text>
-            <Text style={styles.count}>{job.forms.length}</Text>
-          </View>
-
-          {job.forms.length === 0 ? (
-            <Text style={styles.emptyText}>Bu işe bağlı form yok.</Text>
-          ) : (
-            job.forms.map((form) => (
-              <Pressable
-                key={form.id}
-                onPress={() =>
-                  router.push({ pathname: '/form/[id]', params: { id: String(form.id) } })
-                }
-                style={styles.formRow}>
-                <View style={styles.flex}>
-                  <Text style={styles.formName}>{form.name}</Text>
-                  <Text style={styles.formType}>{SERVICE_TYPE[form.service_type]}</Text>
-                </View>
-                <FormStatusBadge status={form.status} />
-                <Text style={styles.chevron}>›</Text>
-              </Pressable>
-            ))
-          )}
-        </Card>
 
         {job.status === 'done' || job.status === 'cancel' ? (
           <View style={styles.closedBanner}>
@@ -372,38 +343,6 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     color: colors.text,
-  },
-  count: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.muted,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: colors.muted,
-    paddingVertical: spacing.sm,
-  },
-  formRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  formName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  formType: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-  chevron: {
-    fontSize: 24,
-    color: colors.muted,
-    lineHeight: 24,
   },
   closedBanner: {
     backgroundColor: colors.background,

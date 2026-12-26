@@ -26,7 +26,6 @@ export interface AppColors {
   black: string;
   overlay: string;
   inputBackground: string;
-  signatureBackground: string;
   shadow: string;
 }
 
@@ -55,7 +54,6 @@ export const lightColors: AppColors = {
   black: '#000000',
   overlay: 'rgba(15, 23, 42, 0.45)',
   inputBackground: '#FFFFFF',
-  signatureBackground: '#F4F6F8',
   shadow: '#0F172A',
 };
 
@@ -84,7 +82,6 @@ export const darkColors: AppColors = {
   black: '#000000',
   overlay: 'rgba(0, 0, 0, 0.6)',
   inputBackground: '#0F172A',
-  signatureBackground: '#0B1220',
   shadow: '#000000',
 };
 

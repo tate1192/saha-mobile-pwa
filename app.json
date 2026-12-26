@@ -29,13 +29,6 @@
     "plugins": [
       "expo-router",
       [
-        "expo-image-picker",
-        {
-          "photosPermission": "Saha formlarına fotoğraf eklemek için galerinize erişim gerekir.",
-          "cameraPermission": "Saha formlarına fotoğraf eklemek için kamera erişimi gerekir."
-        }
-      ],
-      [
         "expo-location",
         {
           "locationWhenInUsePermission": "İş konumunu kaydetmek için konum erişimi gerekir."

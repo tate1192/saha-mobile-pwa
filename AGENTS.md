@@ -1,26 +1,27 @@
 # Saha Mobil — Agent Notes
 
 Bu proje, Odoo 19 tabanlı saha operasyon backend'i için Expo/React Native mobil istemcisidir.
+İş (field operation) odaklıdır; servis formları ayrı uygulamadadır (`saha-forms-mobile-app`) —
+buraya form ekranı, form alanı veya form şeması ekleme.
 
 ## Stack
 
 - Expo SDK 58, React Native 0.88, React 19, TypeScript strict.
 - Expo Router (`app/` dizini).
-- TanStack Query (sunucu durumu), Zustand (oturum), react-hook-form/zod (ileride form doğrulama).
+- TanStack Query (sunucu durumu), Zustand (oturum).
 - Mock API: `src/api/mock.ts`; seam: `src/api/client.ts`.
 
 ## Yapı
 
 ```
 app/                 # Expo Router rotaları (src/app değil)
-  (tabs)/            # İşlerim, Formlarım, Profil
+  (tabs)/            # İşlerim, Profil
   job/[id].tsx       # İş detayı
-  form/[id].tsx      # Form detayı
 src/
   api/               # tipler, mock, query key'leri
   auth/              # SecureStore + Zustand oturum
   components/        # ortak UI
-  forms/             # şema tabanlı form renderer
+  offline/           # cache, outbox, flush, sync-ops, optimistic, reconcile, cleanup
   theme/             # renkler, boşluklar
   utils/             # tarih, etiket, onay
 docs/                # mimari, API, yol haritası
@@ -45,7 +46,6 @@ Yeni native paket eklerken `npx expo install <paket>` kullan; sürümü SDK 58'e
 - Ekranlarda doğrudan `fetch` yok; `src/api/client.ts` üzerinden `api` kullan.
 - Sorgu anahtarları `src/api/query-keys.ts` içinde; mutation sonrası ilgili key'leri invalidate et.
 - Türkçe UI; tarihleri `src/utils/date.ts` ile biçimlendir.
-- Formlar şema tabanlıdır (`FormRenderer`); yeni sektör alanları mock şemaya ve ileride API şemasına eklenir.
 - Renkler `src/theme` içinden; ekranlarda sabit hex kullanma.
 - Tema için `useTheme()` kullan; `colors` statik import etme. Stiller `createStyles(colors)` + `lightStyles/darkStyles` deseninde.
 - Web `single` export'ta `app/+html.tsx` kullanılmaz; `scripts/patch-web-html.mjs` `npm run export:web` içinde çalışır.
@@ -56,7 +56,7 @@ Yeni native paket eklerken `npx expo install <paket>` kullan; sürümü SDK 58'e
 - Cache/outbox anahtarları tenant+kullanıcı kapsamlıdır; logout temizliğini bozma. Kalıcı iş kuralı hatalarını kuyruğu kilitlemeden `failed` listesine al.
 - Gerçek Odoo girişi yetki vermez (`capabilities: []`); yetenekler `/api/mobile/v1/bootstrap` ile gelir. Oturum Odoo çerezine bağlıdır: açılışta `verifySession`, çıkışta `destroySession` çağrılır; ağ yoksa oturum silinmez. `failed` operasyonların iyimser cache etkisi `src/offline/reconcile.ts` ile geri alınır — yeni mutation eklerken bunu bozma.
 - Aynı-origin müşteri kurulumu (`EXPO_PUBLIC_SAME_ORIGIN=true`, `/saha/` alt yolu, `docs/deploy-customer.md`): `apiBase()` boş döner, giriş tek adım `authenticateSameOrigin()` ile `/web/login` formundan yapılır (DB `dbfilter`'dan gelir); sunucu adresi/DB adımını geri ekleme. Merkezi kurulumda (`SAME_ORIGIN=false`) eski 3 adımlı akış ve `/api/odoo/<host>` proxy'si korunur.
-- İmza `data:image/png` data URL olarak outbox'ta taşınır. Fotoğraf byte'ları `blob.<photoId>` anahtarında, outbox/cache yalnızca metadata tutar; form başına 6 foto sınırını, web 4M / native 200M blob bütçesini ve kapanışta blob serbest bırakmayı (`src/offline/blob-gc.ts`) koru. Konum `GeoPoint` olarak `job.location` operasyonuna yazılır.
+- Konum `GeoPoint` (`lat`, `lng`, `accuracy`, `captured_at`, `source`) olarak `job.location` operasyonuna yazılır.
 - `ios/` ve `android/` klasörlerini elle oluşturma; `app.json`/config plugin kullan.
 - Expo Go, native modülleri sınırlı içerir; yeni native modül eklendiğinde development build gerekir.
 
@@ -70,4 +70,4 @@ npm test
 npm run export:web
 ```
 
-Web önizlemede giriş, iş listesi, iş detayı, form doldurma, demo imza ve durum geçişlerini kontrol et.
+Web önizlemede giriş, iş listesi, iş detayı, konum alma ve durum geçişlerini kontrol et.
